@@ -21,6 +21,17 @@ async function ensureTable() {
       INDEX idx_tanggal (tanggal)
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pengeluaran_harian (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      tanggal DATE NOT NULL,
+      keterangan VARCHAR(150) NOT NULL,
+      nominal DECIMAL(12,2) NOT NULL DEFAULT 0,
+      created_by VARCHAR(50) DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_tanggal_exp (tanggal)
+    )
+  `);
   tableReady = true;
 }
 
@@ -62,7 +73,14 @@ export async function GET(request) {
 
     const produk = await getProdukWithHpp();
 
+    const [opsRows] = await pool.query(
+      'SELECT COALESCE(SUM(biaya_bulanan), 0) AS total_ops_bulanan FROM biaya_operasional'
+    );
+    const opsBulanan = Number(opsRows[0]?.total_ops_bulanan || 0);
+    const opsHarian = opsBulanan / 30;
+
     let items = [];
+    let pengeluaranHarian = [];
     if (isValidDate(tanggal)) {
       const [rows] = await pool.query(
         `SELECT produk_id, nama_produk, qty, harga_jual, hpp_satuan
@@ -76,29 +94,70 @@ export async function GET(request) {
         harga_jual: Number(r.harga_jual || 0),
         hpp_satuan: Number(r.hpp_satuan || 0),
       }));
+
+      const [expRows] = await pool.query(
+        `SELECT id, keterangan, nominal
+         FROM pengeluaran_harian WHERE tanggal = ? ORDER BY id ASC`,
+        [tanggal]
+      );
+      pengeluaranHarian = expRows.map((e) => ({
+        id: e.id,
+        keterangan: e.keterangan,
+        nominal: Number(e.nominal || 0),
+      }));
     }
 
     let rekapHarian = [];
     let menuTerlaris = [];
     if (isValidMonth(bulan)) {
-      const [daily] = await pool.query(
+      const [dailySales] = await pool.query(
         `SELECT DATE_FORMAT(tanggal, '%Y-%m-%d') AS tanggal,
                 SUM(qty) AS total_qty,
                 SUM(qty * harga_jual) AS omzet,
                 SUM(qty * hpp_satuan) AS total_hpp
          FROM penjualan_harian
          WHERE DATE_FORMAT(tanggal, '%Y-%m') = ?
-         GROUP BY tanggal
-         ORDER BY tanggal ASC`,
+         GROUP BY tanggal`,
         [bulan]
       );
-      rekapHarian = daily.map((d) => ({
-        tanggal: d.tanggal,
-        total_qty: Number(d.total_qty || 0),
-        omzet: Number(d.omzet || 0),
-        total_hpp: Number(d.total_hpp || 0),
-        laba: Number(d.omzet || 0) - Number(d.total_hpp || 0),
-      }));
+      const [dailyExp] = await pool.query(
+        `SELECT DATE_FORMAT(tanggal, '%Y-%m-%d') AS tanggal,
+                SUM(nominal) AS total_pengeluaran
+         FROM pengeluaran_harian
+         WHERE DATE_FORMAT(tanggal, '%Y-%m') = ?
+         GROUP BY tanggal`,
+        [bulan]
+      );
+
+      const dayMap = new Map();
+      for (const d of dailySales) {
+        dayMap.set(d.tanggal, {
+          tanggal: d.tanggal,
+          total_qty: Number(d.total_qty || 0),
+          omzet: Number(d.omzet || 0),
+          total_hpp: Number(d.total_hpp || 0),
+          pengeluaran_harian: 0,
+        });
+      }
+      for (const e of dailyExp) {
+        const cur = dayMap.get(e.tanggal) || {
+          tanggal: e.tanggal,
+          total_qty: 0,
+          omzet: 0,
+          total_hpp: 0,
+          pengeluaran_harian: 0,
+        };
+        cur.pengeluaran_harian = Number(e.total_pengeluaran || 0);
+        dayMap.set(e.tanggal, cur);
+      }
+
+      rekapHarian = [...dayMap.values()]
+        .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+        .map((d) => ({
+          ...d,
+          ops_harian: opsHarian,
+          laba: d.omzet - d.total_hpp - d.pengeluaran_harian - opsHarian,
+        }));
 
       const [top] = await pool.query(
         `SELECT produk_id, MAX(nama_produk) AS nama_produk,
@@ -121,7 +180,16 @@ export async function GET(request) {
       }));
     }
 
-    return NextResponse.json({ produk, items, rekapHarian, menuTerlaris, bulan });
+    return NextResponse.json({
+      produk,
+      items,
+      pengeluaranHarian,
+      opsBulanan,
+      opsHarian,
+      rekapHarian,
+      menuTerlaris,
+      bulan,
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -147,7 +215,6 @@ export async function POST(request) {
         return NextResponse.json({ error: 'Tanggal tidak valid' }, { status: 400 });
       }
 
-      // Gabungkan qty per produk & buang yang 0 / tidak valid
       const qtyMap = new Map();
       for (const it of payload?.items || []) {
         const pid = Number(it.produk_id);
@@ -157,7 +224,6 @@ export async function POST(request) {
 
       await connection.beginTransaction();
 
-      // Pertahankan harga & HPP yang sudah tercatat di hari itu (riwayat tidak berubah saat harga bahan naik)
       const [existing] = await connection.query(
         'SELECT produk_id, harga_jual, hpp_satuan FROM penjualan_harian WHERE tanggal = ?',
         [tanggal]
@@ -191,6 +257,32 @@ export async function POST(request) {
         return NextResponse.json({ error: 'Tanggal tidak valid' }, { status: 400 });
       }
       await connection.query('DELETE FROM penjualan_harian WHERE tanggal = ?', [tanggal]);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'ADD_EXPENSE') {
+      const tanggal = payload?.tanggal;
+      const keterangan = String(payload?.keterangan || '').trim().slice(0, 150);
+      const nominal = Math.max(0, Number(payload?.nominal) || 0);
+      if (!isValidDate(tanggal)) {
+        return NextResponse.json({ error: 'Tanggal tidak valid' }, { status: 400 });
+      }
+      if (!keterangan || nominal <= 0) {
+        return NextResponse.json({ error: 'Keterangan dan nominal pengeluaran wajib diisi!' }, { status: 400 });
+      }
+      const [res] = await connection.query(
+        'INSERT INTO pengeluaran_harian (tanggal, keterangan, nominal, created_by) VALUES (?, ?, ?, ?)',
+        [tanggal, keterangan, nominal, session.username || null]
+      );
+      return NextResponse.json({ success: true, id: res.insertId });
+    }
+
+    if (action === 'DELETE_EXPENSE') {
+      const id = Number(payload?.id);
+      if (!id) {
+        return NextResponse.json({ error: 'ID pengeluaran tidak valid' }, { status: 400 });
+      }
+      await connection.query('DELETE FROM pengeluaran_harian WHERE id = ?', [id]);
       return NextResponse.json({ success: true });
     }
 
