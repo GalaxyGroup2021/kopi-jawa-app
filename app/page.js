@@ -1,5 +1,6 @@
 ﻿'use client';
 import SmaraPlayCodeWidget from '@/components/SmaraPlayCodeWidget';
+import LaporanPenjualan from '@/components/LaporanPenjualan';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Coffee,
@@ -23,6 +24,7 @@ import {
   Loader2,
   CheckCircle2,
   Percent,
+  ClipboardList,
 } from 'lucide-react';
 
 const formatRupiah = (angka) => {
@@ -589,6 +591,7 @@ export default function SmaraKopiApp() {
                 { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
                 { id: 'bahan', label: 'Bahan Baku', icon: Package },
                 { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
+                { id: 'penjualan', label: 'Laporan Penjualan', icon: ClipboardList },
                 { id: 'operasional', label: 'Operasional & Aset', icon: Receipt },
               ].map((item) => {
                 const Icon = item.icon;
@@ -1595,6 +1598,9 @@ export default function SmaraKopiApp() {
                 </div>
               </div>
             )}
+
+            {/* ================= TAB 5: LAPORAN PENJUALAN ================= */}
+            {activeTab === 'penjualan' && <LaporanPenjualan isAdmin={isAdmin} />}
           </main>
         </div>
       </div>
