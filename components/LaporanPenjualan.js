@@ -384,9 +384,11 @@ export default function LaporanPenjualan({ isAdmin }) {
         />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
-        {/* INPUT MENU TERJUAL */}
-        <div className="xl:col-span-3 smara-glass rounded-3xl p-5 space-y-4">
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
+        {/* KOLOM KIRI HARIAN: INPUT MENU TERJUAL + PENGELUARAN HARIAN */}
+        <div className="xl:col-span-3 space-y-5">
+          {/* INPUT MENU TERJUAL */}
+          <div className="smara-glass rounded-3xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="font-bold text-white">Input Menu Terjual</h4>
@@ -501,10 +503,93 @@ export default function LaporanPenjualan({ isAdmin }) {
               )}
             </div>
           )}
+          </div>
+
+          {/* PENGELUARAN HARIAN (LANGSUNG DI BAWAH INPUT PENJUALAN HARIAN, MENGIKUTI TANGGAL AKTIF) */}
+          <div className="smara-glass rounded-3xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-300/35 flex items-center justify-center shrink-0">
+                  <Receipt className="w-4 h-4 text-rose-300" />
+                </span>
+                <div>
+                  <h4 className="font-bold text-white text-sm sm:text-base">Pengeluaran Harian (Jika Ada)</h4>
+                  <p className="text-[11px] text-sky-200/75">
+                    Tanggal: <strong className="text-sky-100">{formatTanggalPanjang(tanggal)}</strong> • Otomatis mengurangi Margin Bersih
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-300/35 text-xs font-mono font-extrabold text-rose-200">
+                Total: {formatRupiah(summary.pengeluaranHarian)}
+              </span>
+            </div>
+
+            {isAdmin && (
+              <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={expKet}
+                  onChange={(e) => setExpKet(e.target.value)}
+                  placeholder="Keterangan (contoh: Beli Es Batu 2 Kantong)"
+                  className="smara-input sm:col-span-6 px-3.5 py-2.5 rounded-xl text-sm"
+                />
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  inputMode="numeric"
+                  value={expNominal}
+                  onChange={(e) => setExpNominal(e.target.value)}
+                  placeholder="Nominal (Rp)"
+                  className="smara-input sm:col-span-4 px-3.5 py-2.5 rounded-xl text-sm font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <button
+                  type="submit"
+                  disabled={savingExp || !expKet.trim() || Number(expNominal) <= 0}
+                  className="sm:col-span-2 py-2.5 px-4 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 disabled:opacity-45 border border-rose-300/40 text-rose-100 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  {savingExp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  Tambah
+                </button>
+              </form>
+            )}
+
+            {pengeluaranList.length === 0 ? (
+              <p className="text-xs text-sky-200/65 py-2 text-center">
+                Belum ada pengeluaran harian untuk {formatTanggalPanjang(tanggal)}.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {pengeluaranList.map((exp) => (
+                  <div
+                    key={exp.id}
+                    className="smara-glass-soft px-4 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-xs sm:text-sm"
+                  >
+                    <span className="font-semibold text-white truncate">{exp.keterangan}</span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono font-bold text-rose-300">− {formatRupiah(exp.nominal)}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={savingExp}
+                          onClick={() => handleDeleteExpense(exp.id, exp.keterangan)}
+                          className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 transition cursor-pointer disabled:opacity-45"
+                          title="Hapus pengeluaran"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* STRUK RINGKAS HARI INI */}
-        <div className="xl:col-span-2 smara-glass rounded-3xl p-5 space-y-3">
+        <div className="xl:col-span-2 xl:sticky xl:top-4 smara-glass rounded-3xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="font-bold text-white">Rincian Hari Ini</h4>
             {isDirty && (
@@ -656,86 +741,6 @@ export default function LaporanPenjualan({ isAdmin }) {
             </div>
           )}
         </div>
-      </div>
-
-      {/* PALING BAWAH: CATATAN PENGELUARAN HARIAN (JIKA ADA) */}
-      <div className="smara-glass rounded-3xl p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-300/35 flex items-center justify-center shrink-0">
-              <Receipt className="w-4 h-4 text-rose-300" />
-            </span>
-            <div>
-              <h4 className="font-bold text-white text-sm sm:text-base">Catatan Pengeluaran Harian (Jika Ada)</h4>
-              <p className="text-[11px] text-sky-200/75">
-                Belanja dadakan hari ini (mis. es batu, gas, plastik, parkir) otomatis mengurangi Margin Bersih.
-              </p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-300/35 text-xs font-mono font-extrabold text-rose-200">
-            Total: {formatRupiah(summary.pengeluaranHarian)}
-          </span>
-        </div>
-
-        {isAdmin && (
-          <form onSubmit={handleAddExpense} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <input
-              type="text"
-              required
-              value={expKet}
-              onChange={(e) => setExpKet(e.target.value)}
-              placeholder="Keterangan (contoh: Beli Es Batu 2 Kantong)"
-              className="smara-input sm:col-span-6 px-3.5 py-2.5 rounded-xl text-sm"
-            />
-            <input
-              type="number"
-              required
-              min="1"
-              inputMode="numeric"
-              value={expNominal}
-              onChange={(e) => setExpNominal(e.target.value)}
-              placeholder="Nominal (Rp)"
-              className="smara-input sm:col-span-4 px-3.5 py-2.5 rounded-xl text-sm font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <button
-              type="submit"
-              disabled={savingExp || !expKet.trim() || Number(expNominal) <= 0}
-              className="sm:col-span-2 py-2.5 px-4 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 disabled:opacity-45 border border-rose-300/40 text-rose-100 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              {savingExp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              Tambah
-            </button>
-          </form>
-        )}
-
-        {pengeluaranList.length === 0 ? (
-          <p className="text-xs text-sky-200/65 py-3 text-center">Tidak ada pengeluaran tambahan tercatat pada tanggal ini.</p>
-        ) : (
-          <div className="space-y-2">
-            {pengeluaranList.map((exp) => (
-              <div
-                key={exp.id}
-                className="smara-glass-soft px-4 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-xs sm:text-sm"
-              >
-                <span className="font-semibold text-white truncate">{exp.keterangan}</span>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="font-mono font-bold text-rose-300">− {formatRupiah(exp.nominal)}</span>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      disabled={savingExp}
-                      onClick={() => handleDeleteExpense(exp.id, exp.keterangan)}
-                      className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 transition cursor-pointer disabled:opacity-45"
-                      title="Hapus pengeluaran"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
