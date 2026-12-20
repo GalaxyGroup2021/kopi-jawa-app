@@ -40,13 +40,17 @@ export async function POST(request) {
   }
 
   const { username, password } = body;
+  const superAdminUser = process.env.SUPERADMIN_USER || 'superadmin';
+  const superAdminPass = process.env.SUPERADMIN_PASS || 'SMARA1233';
   const adminUser = process.env.ADMIN_USER || 'admin';
   const adminPass = process.env.ADMIN_PASS || 'kopijawa123';
   const viewerUser = process.env.VIEWER_USER || 'viewer';
   const viewerPass = process.env.VIEWER_PASS || 'lihat123';
 
   let role = null;
-  if (username === adminUser && password === adminPass) {
+  if (username === superAdminUser && password === superAdminPass) {
+    role = 'superadmin';
+  } else if (username === adminUser && password === adminPass) {
     role = 'admin';
   } else if (username === viewerUser && password === viewerPass) {
     role = 'viewer';

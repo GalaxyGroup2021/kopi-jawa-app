@@ -200,7 +200,7 @@ export async function POST(request) {
   if (!session) {
     return NextResponse.json({ error: 'Sesi habis. Silakan login ulang.' }, { status: 401 });
   }
-  if (session.role !== 'admin') {
+  if (session.role !== 'admin' && session.role !== 'superadmin') {
     return NextResponse.json({ error: 'Akun View-Only tidak diizinkan mengubah laporan!' }, { status: 403 });
   }
 

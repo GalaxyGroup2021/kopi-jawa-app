@@ -113,7 +113,8 @@ export default function SmaraKopiApp() {
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
-  const isAdmin = user?.role === 'admin';
+  const isSuperAdmin = user?.role === 'superadmin';
+  const isAdmin = user?.role === 'admin' || isSuperAdmin;
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
@@ -594,7 +595,7 @@ export default function SmaraKopiApp() {
                 { id: 'bahan', label: 'Bahan Baku', icon: Package },
                 { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
                 { id: 'penjualan', label: 'Laporan Penjualan', icon: ClipboardList },
-                { id: 'opname', label: 'Stock Opname', icon: Scale },
+                ...(isSuperAdmin ? [{ id: 'opname', label: 'Stock Opname', icon: Scale }] : []),
                 { id: 'operasional', label: 'Operasional & Aset', icon: Receipt },
               ].map((item) => {
                 const Icon = item.icon;
@@ -620,7 +621,11 @@ export default function SmaraKopiApp() {
               <div className="p-3.5 rounded-2xl smara-glass-soft space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-white font-bold text-xs truncate">{user.username}</span>
-                  {isAdmin ? (
+                  {isSuperAdmin ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-bold shrink-0">
+                      <ShieldCheck className="w-3 h-3" /> SUPERADMIN
+                    </span>
+                  ) : isAdmin ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/35 text-emerald-200 text-[10px] font-bold shrink-0">
                       <ShieldCheck className="w-3 h-3" /> ADMIN
                     </span>
@@ -1605,8 +1610,8 @@ export default function SmaraKopiApp() {
             {/* ================= TAB 5: LAPORAN PENJUALAN ================= */}
             {activeTab === 'penjualan' && <LaporanPenjualan isAdmin={isAdmin} />}
 
-            {/* ================= TAB 6: STOCK OPNAME ================= */}
-            {activeTab === 'opname' && <StockOpname isAdmin={isAdmin} />}
+            {/* ================= TAB 6: STOCK OPNAME (KHUSUS SUPERADMIN) ================= */}
+            {activeTab === 'opname' && isSuperAdmin && <StockOpname isAdmin={isSuperAdmin} />}
           </main>
         </div>
       </div>

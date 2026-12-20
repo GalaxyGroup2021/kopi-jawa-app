@@ -8,6 +8,9 @@ export async function GET(request) {
   if (!session) {
     return NextResponse.json({ error: 'Akses ditolak. Silakan login terlebih dahulu.' }, { status: 401 });
   }
+  if (session.role !== 'superadmin') {
+    return NextResponse.json({ error: 'Fitur Stock Opname hanya dapat diakses oleh Superadmin!' }, { status: 403 });
+  }
 
   try {
     const { searchParams } = new URL(request.url);
@@ -58,8 +61,8 @@ export async function POST(request) {
   if (!session) {
     return NextResponse.json({ error: 'Sesi habis. Silakan login ulang.' }, { status: 401 });
   }
-  if (session.role !== 'admin') {
-    return NextResponse.json({ error: 'Akun View-Only tidak diizinkan mengubah stok!' }, { status: 403 });
+  if (session.role !== 'superadmin') {
+    return NextResponse.json({ error: 'Hanya Superadmin yang diizinkan mengelola Stock Opname!' }, { status: 403 });
   }
 
   const connection = await pool.getConnection();
