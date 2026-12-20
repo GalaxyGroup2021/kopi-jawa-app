@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import pool from '@/lib/db';
+import { computeLiveStock } from '@/lib/stock';
 
 function verifyApiKey(request) {
   const expected = process.env.HERMES_API_KEY;
@@ -202,6 +203,7 @@ export async function GET(request) {
     const totalQty = harian.reduce((s, d) => s + d.total_qty, 0);
     const totalOpsPeriode = harian.length * opsHarian;
     const marginBersih = totalOmzet - totalHpp - totalPengeluaranHarian - totalOpsPeriode;
+    const liveStock = await computeLiveStock(pool, end).catch(() => null);
 
     return NextResponse.json({
       periode: { start, end, days_requested: days },
@@ -233,6 +235,13 @@ export async function GET(request) {
         nominal: Number(e.nominal || 0),
       })),
       daftar_produk: produkList,
+      stok_bahan_baku: liveStock
+        ? {
+            opname_terakhir: liveStock.lastSession ? liveStock.lastSession.tanggal_opname : null,
+            as_of: liveStock.asOf,
+            items: liveStock.items,
+          }
+        : null,
     });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
