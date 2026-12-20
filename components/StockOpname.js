@@ -289,8 +289,8 @@ export default function StockOpname({ isAdmin }) {
             </p>
             <h3 className="text-base sm:text-lg font-extrabold text-white">
               {lastSession
-                ? `Patokan Opname Terakhir: ${formatTanggal(lastSession.tanggal_opname)}`
-                : 'Belum Ada Opname Awal (Stok Awal = 0, Terpakai Jadi Minus)'}
+                ? `Patokan Opname: ${formatTanggal(lastSession.tanggal_opname)}${lastSession.catatan ? ` (${lastSession.catatan})` : ''}`
+                : 'Pembukaan Stok Awal (Riwayat Minggu 1 Tidak Dihitung)'}
             </h3>
           </div>
         </div>
@@ -620,7 +620,7 @@ export default function StockOpname({ isAdmin }) {
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 disabled:opacity-50 text-[#041226] font-extrabold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Simpan Stock Opname
+              {lastSession ? 'Simpan Stock Opname' : 'Simpan Stok Awal (Mulai Hari Ini)'}
             </button>
           </div>
         )}

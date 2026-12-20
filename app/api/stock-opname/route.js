@@ -117,11 +117,24 @@ export async function POST(request) {
       await connection.beginTransaction();
 
       const live = await computeLiveStock(connection, tanggal);
+      const isOpeningBaseline = !live.lastSession;
+      // Untuk Stok Awal pertama, patokan tanggal opname mundur 1 hari agar penjualan hari ini (tanggal 20) langsung ikut terhitung
+      let effectiveTanggal = tanggal;
+      if (isOpeningBaseline) {
+        const d = new Date(`${tanggal}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - 1);
+        effectiveTanggal = d.toISOString().slice(0, 10);
+      }
+
       const inputMap = new Map(inputItems.map((it) => [String(it.bahan_baku_id), it]));
 
       const [resSess] = await connection.query(
         'INSERT INTO stock_opname_sessions (tanggal_opname, catatan, created_by) VALUES (?, ?, ?)',
-        [tanggal, catatan, session.username || null]
+        [
+          effectiveTanggal,
+          catatan || (isOpeningBaseline ? `Stok Awal (mulai ${tanggal})` : ''),
+          session.username || null,
+        ]
       );
       const sessionId = resSess.insertId;
 
@@ -131,7 +144,9 @@ export async function POST(request) {
           provided && provided.stok_fisik !== '' && provided.stok_fisik !== null && provided.stok_fisik !== undefined
             ? Number(provided.stok_fisik)
             : liveItem.estimasi_sisa;
-        const selisih = Math.round((stokFisik - liveItem.estimasi_sisa) * 100) / 100;
+        const selisih = isOpeningBaseline
+          ? 0
+          : Math.round((stokFisik - liveItem.estimasi_sisa) * 100) / 100;
 
         await connection.query(
           `INSERT INTO stock_opname_items
